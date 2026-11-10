@@ -3,15 +3,19 @@ import type { IAdminForth, IHttpServer, AdminForthResourcePages, AdminForthResou
 import type { PluginOptions } from './types.js';
 import { z } from "zod";
 
+type ResourceHooks = NonNullable<AdminForthResource['hooks']>;
+// core fills every hook list of a resource with an array before plugins modify the resource config
+type FilledResourceHooks = { [K in keyof ResourceHooks]-?: Required<NonNullable<ResourceHooks[K]>> };
+
 const getJunctionRecordsBodySchema = z.object({
   recordId: z.union([z.string(), z.number()]).nullish(),
 }).strict();
 
 export default class ManyToManyPlugin extends AdminForthPlugin {
   options: PluginOptions;
-  private junctionResource: AdminForthResource | null = null;
-  private linkedColumnNameInJunctionResource: string | null = null;
-  private resourceColumnNameInJunctionResource: string | null = null;
+  private junctionResource!: AdminForthResource;
+  private linkedColumnNameInJunctionResource!: string;
+  private resourceColumnNameInJunctionResource!: string;
 
   constructor(options: PluginOptions) {
     super(options, import.meta.url);
@@ -54,14 +58,17 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
         `Checked resources: ${this.adminforth.config.resources.map(r => r.resourceId).join(", ")}`
       );
     }
-    this.linkedColumnNameInJunctionResource = this.junctionResource.columns.find(c => c.foreignResource?.resourceId === this.options.linkedResourceId)?.name || null;
-    this.resourceColumnNameInJunctionResource = this.junctionResource.columns.find(c => c.foreignResource?.resourceId === resourceConfig.resourceId)?.name || null;
+    const linkedColumnName = this.junctionResource.columns.find(c => c.foreignResource?.resourceId === this.options.linkedResourceId)?.name;
+    const resourceColumnName = this.junctionResource.columns.find(c => c.foreignResource?.resourceId === resourceConfig.resourceId)?.name;
 
-    if (!this.linkedColumnNameInJunctionResource || !this.resourceColumnNameInJunctionResource) {
+    if (!linkedColumnName || !resourceColumnName) {
       throw new Error(`Junction resource is missing foreign key columns for relation ${resourceConfig.resourceId} <-> ${this.options.linkedResourceId}`);
     }
+    this.linkedColumnNameInJunctionResource = linkedColumnName;
+    this.resourceColumnNameInJunctionResource = resourceColumnName;
 
-    const resourcePrimaryKeyColumnName = resourceConfig.columns.find(c => c.primaryKey).name;
+    const resourcePrimaryKeyColumnName = resourceConfig.columns.find(c => c.primaryKey)!.name;
+    const junctionPkName = this.junctionResource.columns.find(c => c.primaryKey)!.name;
 
     const pluginFrontendOptions = {
       pluginInstanceId: this.pluginInstanceId,
@@ -101,13 +108,15 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
         edit: false
       },
       label: this.options.labelForColumn || this.options.linkedResourceId,
-      showIf: this.options.showIf || null,
+      showIf: this.options.showIf,
     };
     resourceConfig.columns.push(virtualColumn);
 
+    const hooks = resourceConfig.hooks as FilledResourceHooks;
+
     // ** HOOKS FOR SHOW AND EDIT **//
 
-    resourceConfig.hooks.show.afterDatasourceResponse.push(async ({ response }: { response: any[] }) => {
+    hooks.show.afterDatasourceResponse.push(async ({ response }: { response: any[] }) => {
       for (const record of response) {
         const junctionRecords = await this.getJunctionRecords(record[resourcePrimaryKeyColumnName]);
         record[virtualColumn.name] = junctionRecords.map(jr => jr[this.linkedColumnNameInJunctionResource]);
@@ -117,7 +126,7 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
 
     // ** HOOKS FOR CREATE **//
 
-    resourceConfig.hooks.create.afterSave.push(async ({ recordId, recordWithVirtualColumns, adminUser }) => {
+    hooks.create.afterSave.push(async ({ recordId, recordWithVirtualColumns, adminUser }) => {
       if ( recordWithVirtualColumns[`many2many_${this.pluginInstanceId}`] ) {
         for(const linkedId of recordWithVirtualColumns[`many2many_${this.pluginInstanceId}`]) {
           const { error } = await this.junctionWriter(adminUser).create({
@@ -134,10 +143,9 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
 
     // ** HOOKS FOR EDIT **//
 
-    resourceConfig.hooks.edit.beforeSave.push(async ({recordId, updates, adminUser }: { recordId: any, updates: any, adminUser: any }) => {
+    hooks.edit.beforeSave.push(async ({recordId, updates, adminUser }: { recordId: any, updates: any, adminUser: any }) => {
       if ( updates[`many2many_${this.pluginInstanceId}`] ) {
         const existingJunctionRecords = await this.getJunctionRecords(recordId);
-        const junctionPkName = this.junctionResource.columns.find(c => c.primaryKey)?.name;
         const updatedLinkedIds = updates[`many2many_${this.pluginInstanceId}`];
         for(const jr of existingJunctionRecords) {
           const linkedId = jr[this.linkedColumnNameInJunctionResource];
@@ -163,12 +171,11 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
 
     // ** HOOKS FOR DELETE **//
     if (!this.options.dontDeleteJunctionRecords) {
-      resourceConfig.hooks.delete.beforeSave.push(async ({ recordId, record, adminUser }: { recordId: any, record: any, adminUser: any }) => {
+      hooks.delete.beforeSave.push(async ({ recordId, record, adminUser }: { recordId: any, record: any, adminUser: any }) => {
         if (recordId === undefined || recordId === null || recordId === '') {
           return { ok: true };
         }
         const existingJunctionRecords = await this.getJunctionRecords(recordId);
-        const junctionPkName = this.junctionResource.columns.find(c => c.primaryKey)?.name;
         for(const jr of existingJunctionRecords) {
           await this.junctionWriter(adminUser, jr).delete(jr[junctionPkName]);
         }
@@ -178,12 +185,11 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
       if (!linkedResource) {
         throw new Error(`Linked resource not found: ${this.options.linkedResourceId}`);
       }
-      linkedResource.hooks.delete.beforeSave.push(async ({ recordId, record, adminUser }: { recordId: any, record: any, adminUser: any }) => {
+      (linkedResource.hooks as FilledResourceHooks).delete.beforeSave.push(async ({ recordId, record, adminUser }: { recordId: any, record: any, adminUser: any }) => {
         if (recordId === undefined || recordId === null || recordId === '') {
           return { ok: true };
         }
         const existingJunctionRecords = await this.adminforth.resource(this.junctionResource.resourceId).list([Filters.EQ(this.linkedColumnNameInJunctionResource, recordId)]);
-        const junctionPkName = this.junctionResource.columns.find(c => c.primaryKey)?.name;
         for(const jr of existingJunctionRecords) {
           await this.junctionWriter(adminUser, jr).delete(jr[junctionPkName]);
         }

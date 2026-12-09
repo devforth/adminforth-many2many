@@ -214,11 +214,19 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
       path: `/plugin/${this.pluginInstanceId}/get-junctionResource-records`,
       agent: { hiddenFromAgents: true },
       request_schema: getJunctionRecordsBodySchema,
-      handler: async ({ body, response }) => {
+      handler: async ({ body, adminUser, response }) => {
         const data = body as z.infer<typeof getJunctionRecordsBodySchema>;
         const { recordId } = data;
         if (recordId === undefined || recordId === null || recordId === '') {
           return { ok: true, data: [] };
+        }
+        // links are shown only for a record the user can open; a missing or hidden one gets the same answer to not leak which exist
+        const pkName = this.resourceConfig.columns.find(c => c.primaryKey)!.name;
+        const visibleRecord = await this.adminforth.resource(this.resourceConfig.resourceId)
+          .asUser(adminUser).get(Filters.EQ(pkName, recordId)).catch(() => null);
+        if (!visibleRecord) {
+          response.setStatus(403);
+          return { ok: false, error: 'You do not have permission to view this record' };
         }
         const junctionRecords = await this.getJunctionRecords(recordId);
         const dataToReturn = [];

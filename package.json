@@ -1,6 +1,6 @@
 {
   "name": "@adminforth/many2many",
-  "version": "1.0.1",
+  "version": "0.0.0-semantic-release",
   "publishConfig": {
     "access": "public"
   },

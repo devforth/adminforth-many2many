@@ -93,7 +93,7 @@ function scrollNearEnd() {
 }
 
 watch(() => selected.value, (value) => {
-  pickedValues.value.push(selectOptions.value.find(i => i.value === value[value.length -1]));
+  pickedValues.value = selectOptions.value.filter(i => value.includes(i.value));
   emit('update:value', value);
 });
 

@@ -128,7 +128,7 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
 
     hooks.create.afterSave.push(async ({ recordId, recordWithVirtualColumns, adminUser }) => {
       if ( recordWithVirtualColumns[`many2many_${this.pluginInstanceId}`] ) {
-        for(const linkedId of recordWithVirtualColumns[`many2many_${this.pluginInstanceId}`]) {
+        for(const linkedId of new Set(recordWithVirtualColumns[`many2many_${this.pluginInstanceId}`])) {
           const { error } = await this.junctionWriter(adminUser).create({
             [this.resourceColumnNameInJunctionResource]: recordId,
             [this.linkedColumnNameInJunctionResource]: linkedId,
@@ -153,7 +153,7 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
             await this.junctionWriter(adminUser, jr).delete(jr[junctionPkName]);
           }
         }
-        for(const linkedId of updatedLinkedIds) {
+        for(const linkedId of new Set(updatedLinkedIds)) {
           const alreadyExists = existingJunctionRecords.find(jr => jr[this.linkedColumnNameInJunctionResource] === linkedId);
           if ( !alreadyExists ) {
             const { error } = await this.junctionWriter(adminUser).create({

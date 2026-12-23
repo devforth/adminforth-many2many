@@ -242,6 +242,7 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
         for(const jr of junctionRecords) {
           const linkedId = jr[this.linkedColumnNameInJunctionResource];
           const linkedRecord = await linkedOperationalResource.get([Filters.EQ(linkedPkColumn.name, linkedId)]);
+          if (!linkedRecord) continue;
           dataToReturn.push(
             (linkedOperationalResource as any).resourceConfig.recordLabel ? {
               label: (linkedOperationalResource as any).resourceConfig.recordLabel(linkedRecord),

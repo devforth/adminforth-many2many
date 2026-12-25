@@ -7,7 +7,7 @@
       class="inline-flex items-center rounded-full m-0.5 h-5 px-2 text-xs font-medium bg-lightButtonGroupActiveBackground text-lightButtonGroupActiveText dark:bg-darkButtonGroupActiveBackground dark:text-darkButtonGroupActiveText"
     >
       <RouterLink
-        :to="`/resource/${props.meta.linkedResourceId}/show/${value.value}`"
+        :to="{ name: 'resource-show', params: { resourceId: props.meta.linkedResourceId, primaryKey: value.value } }"
         class="font-medium whitespace-nowrap hover:underline"
       >
         {{ value.label }}

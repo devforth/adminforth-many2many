@@ -42,7 +42,7 @@ onMounted(async() => {
       method: 'POST',
       path: `/plugin/${props.meta.pluginInstanceId}/get-junctionResource-records`,
       body: {
-        recordId: props.record[props.meta.resourcePrimaryKeyColumnName],
+        recordId: props.record[props.meta.resourcePrimaryKeyColumnName]?.pk ?? props.record[props.meta.resourcePrimaryKeyColumnName],
       },
     });
     values.value = resp.data;

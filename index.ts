@@ -118,7 +118,7 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
 
     hooks.show.afterDatasourceResponse.push(async ({ response }: { response: any[] }) => {
       for (const record of response) {
-        const junctionRecords = await this.getJunctionRecords(record[resourcePrimaryKeyColumnName]);
+        const junctionRecords = await this.getJunctionRecords(record[resourcePrimaryKeyColumnName]?.pk ?? record[resourcePrimaryKeyColumnName]);
         record[virtualColumn.name] = junctionRecords.map(jr => jr[this.linkedColumnNameInJunctionResource]);
       }
       return { ok: true };

@@ -4,7 +4,7 @@
     <span
       v-for="value in values"
       :key="value.value"
-      class="inline-flex items-center rounded-full m-0.5 h-5 px-2 text-xs font-medium bg-lightButtonGroupActiveBackground text-lightButtonGroupActiveText dark:bg-darkButtonGroupActiveBackground dark:text-darkButtonGroupActiveText"
+      class="inline-flex items-center rounded-full m-0.5 h-5 px-2 text-xs font-medium bg-surface-fill text-text-strong"
     >
       <RouterLink
         :to="`/resource/${props.meta.linkedResourceId}/show/${value.value}`"

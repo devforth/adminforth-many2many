@@ -149,12 +149,12 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
         const updatedLinkedIds = updates[`many2many_${this.pluginInstanceId}`];
         for(const jr of existingJunctionRecords) {
           const linkedId = jr[this.linkedColumnNameInJunctionResource];
-          if ( !updatedLinkedIds.includes(linkedId) ) {
+          if ( !updatedLinkedIds.map(String).includes(String(linkedId)) ) {
             await this.junctionWriter(adminUser, jr).delete(jr[junctionPkName]);
           }
         }
         for(const linkedId of new Set(updatedLinkedIds)) {
-          const alreadyExists = existingJunctionRecords.find(jr => jr[this.linkedColumnNameInJunctionResource] === linkedId);
+          const alreadyExists = existingJunctionRecords.find(jr => String(jr[this.linkedColumnNameInJunctionResource]) === String(linkedId));
           if ( !alreadyExists ) {
             const { error } = await this.junctionWriter(adminUser).create({
               [this.resourceColumnNameInJunctionResource]: recordId,

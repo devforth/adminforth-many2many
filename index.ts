@@ -1,4 +1,4 @@
-import { AdminForthPlugin, Filters } from "adminforth";
+import { ActionCheckSource, AdminForthPlugin, Filters, encodeRecordId, interpretResource } from "adminforth";
 import type { IAdminForth, IHttpServer, AdminForthResourcePages, AdminForthResourceColumn, AdminForthDataTypes, AdminForthResource, AdminUser } from "adminforth";
 import type { PluginOptions } from './types.js';
 import { z } from "zod";
@@ -68,7 +68,6 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
     this.resourceColumnNameInJunctionResource = resourceColumnName;
 
     const resourcePrimaryKeyColumnName = resourceConfig.columns.find(c => c.primaryKey)!.name;
-    const junctionPkName = this.junctionResource.columns.find(c => c.primaryKey)!.name;
 
     const pluginFrontendOptions = {
       pluginInstanceId: this.pluginInstanceId,
@@ -150,7 +149,7 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
         for(const jr of existingJunctionRecords) {
           const linkedId = jr[this.linkedColumnNameInJunctionResource];
           if ( !updatedLinkedIds.map(String).includes(String(linkedId)) ) {
-            await this.junctionWriter(adminUser, jr).delete(jr[junctionPkName]);
+            await this.junctionWriter(adminUser, jr).delete(encodeRecordId(this.junctionResource, jr));
           }
         }
         for(const linkedId of new Set(updatedLinkedIds)) {
@@ -177,7 +176,7 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
         }
         const existingJunctionRecords = await this.getJunctionRecords(recordId);
         for(const jr of existingJunctionRecords) {
-          await this.junctionWriter(adminUser, jr).delete(jr[junctionPkName]);
+          await this.junctionWriter(adminUser, jr).delete(encodeRecordId(this.junctionResource, jr));
         }
         return { ok: true };
       });
@@ -191,7 +190,7 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
         }
         const existingJunctionRecords = await this.adminforth.resource(this.junctionResource.resourceId).list([Filters.EQ(this.linkedColumnNameInJunctionResource, recordId)]);
         for(const jr of existingJunctionRecords) {
-          await this.junctionWriter(adminUser, jr).delete(jr[junctionPkName]);
+          await this.junctionWriter(adminUser, jr).delete(encodeRecordId(this.junctionResource, jr));
         }
         return { ok: true };
       });
@@ -253,7 +252,8 @@ export default class ManyToManyPlugin extends AdminForthPlugin {
             }
           );
         }
-        return { ok: true, data: dataToReturn };
+        const { allowedActions } = await interpretResource(adminUser!, linkedResourceConfig, {}, ActionCheckSource.DisplayButtons, this.adminforth);
+        return { ok: true, data: dataToReturn, canShowLinked: allowedActions.show === true };
       }
     });
   }

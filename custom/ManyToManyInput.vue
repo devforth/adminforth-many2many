@@ -1,8 +1,15 @@
 <template>
+  <div v-if="linksFailed" class="flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
+    {{ $t('Could not load the linked records') }}
+    <Button type="button" @click="loadLinks">{{ $t('Retry') }}</Button>
+  </div>
   <Select
+    v-else
     class="w-full"
     :options="selectOptions"
-    v-model="selected"
+    :modelValue="selected"
+    @update:modelValue="onSelect"
+    :readonly="readonly || linksLoading"
     multiple
     @search="loadForeignOptions"
     @scroll-near-end="scrollNearEnd"
@@ -11,8 +18,8 @@
 
 
 <script lang="ts" setup>
-import { Select } from '@/afcl'
-import { ref, onMounted, watch } from 'vue';
+import { Button, Select } from '@/afcl'
+import { ref, onMounted } from 'vue';
 import { callAdminForthApi } from '@/utils';
 
 const props = defineProps<{
@@ -20,7 +27,8 @@ const props = defineProps<{
   value: any,
   record: any,
   meta: any,
-  resource: any
+  resource: any,
+  readonly?: boolean
 }>();
 
 const emit = defineEmits([
@@ -34,24 +42,31 @@ const currentSearch = ref('')
 const lastSearch = ref('')
 const loadOffset = ref(0);
 const wasLimitReached = ref(false);
+const linksLoading = ref(false);
+const linksFailed = ref(false);
 
-onMounted(async() => {
+onMounted(loadLinks);
+
+async function loadLinks() {
+  linksFailed.value = false;
   if ( selected.value.length ) {
-    try {
-      const resp = await callAdminForthApi({
-        method: 'POST',
-        path: `/plugin/${props.meta.pluginInstanceId}/get-junctionResource-records`,
-        body: {
-          recordId: props.record[props.meta.resourcePrimaryKeyColumnName],
-        },
-      });
-      pickedValues.value = resp.data
-    } catch (error) {
-      console.error('Error loading foreign options:', error);
+    linksLoading.value = true;
+    const resp = await callAdminForthApi({
+      method: 'POST',
+      path: `/plugin/${props.meta.pluginInstanceId}/get-junctionResource-records`,
+      body: {
+        recordId: props.record[props.meta.resourcePrimaryKeyColumnName],
+      },
+    });
+    linksLoading.value = false;
+    if ( !resp?.data ) {
+      linksFailed.value = true;
+      return;
     }
+    pickedValues.value = resp.data
   }
   loadForeignOptions();
-});
+}
 
 async function loadForeignOptions(search = '', offset = 0) {
   lastSearch.value = currentSearch.value;
@@ -92,9 +107,10 @@ function scrollNearEnd() {
   loadForeignOptions(currentSearch.value, loadOffset.value);
 }
 
-watch(() => selected.value, (value) => {
-  pickedValues.value = selectOptions.value.filter(i => value.includes(i.value));
-  emit('update:value', value);
-});
+function onSelect(value: any[]) {
+  selected.value = value;
+  pickedValues.value = selectOptions.value.filter(i => selected.value.includes(i.value));
+  emit('update:value', selected.value);
+}
 
 </script>
